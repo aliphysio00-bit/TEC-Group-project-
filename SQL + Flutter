@@ -1,0 +1,2543 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+// ---------------------------------------------------------------------------
+// Shared space (Supabase). These two values are PUBLIC by design:
+// the publishable key may live inside the app. Never put a secret key here.
+// ---------------------------------------------------------------------------
+const String kSupabaseUrl = 'https://trgpqravlqlrzcqidrzr.supabase.co';
+const String kSupabasePublishableKey =
+    'sb_publishable_3d_9CbuTZ8Dd9j7RKBfuPA_M3qPg0l3';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Supabase.initialize(
+      url: kSupabaseUrl,
+      anonKey: kSupabasePublishableKey,
+    );
+  } catch (_) {
+    // If this fails, sending and loading cards will show a network error.
+  }
+  runApp(const RideCardApp());
+}
+
+enum AppLang { en, nl }
+
+enum UserRole { passenger, driver }
+
+/// Centralized EN/NL strings map so all UI text and driver card sentences switch together.
+class Strings {
+  static const Map<AppLang, Map<String, String>> _data = {
+    AppLang.en: {
+      'appTitle': 'RideCard',
+      'appSubtitle': 'Accessible university transport',
+      'toggleLang': 'EN / NL',
+      'rolePassenger': 'Passenger',
+      'roleDriver': 'Driver',
+      'tabProfile': 'Profile',
+      'tabToday': 'Today',
+      'tabStatus': 'Status',
+      'profileHeading': 'Passenger profile',
+      'profileSub': 'Set once and reused for each trip.',
+      'firstName': 'First name',
+      'firstNameHint': 'Enter first name',
+      'mobilityAid': 'Mobility aid',
+      'aid_none': 'None',
+      'aid_cane': 'Cane',
+      'aid_walker': 'Walker',
+      'aid_manual_wheelchair': 'Manual wheelchair',
+      'aid_electric_wheelchair': 'Electric wheelchair',
+      'aid_scooter': 'Mobility scooter',
+      'boardingHelp': 'Level of help at boarding',
+      'help_none': 'No help',
+      'help_support': 'Hand / support',
+      'help_physical': 'Physical help',
+      'help_escort': 'Escort from door to vehicle',
+      'commNeed': 'Communication need',
+      'comm_none': 'None',
+      'comm_low_vision': 'Low vision',
+      'comm_hard_of_hearing': 'Hard of hearing',
+      'comm_speech': 'Speech difficulty',
+      'comm_short_sentences': 'Prefers short sentences',
+      'prefLang': 'Preferred language',
+      'lang_nl': 'Dutch',
+      'lang_en': 'English',
+      'shortNote': 'Short note (max 140 characters)',
+      'shortNoteHint': 'Optional note about your assistance',
+      'privacyTitle': 'Privacy',
+      'privacyBody':
+          'We only store what help you need, not your medical condition.',
+      'saveProfile': 'Save profile',
+      'profileSaved': 'Profile saved for this session.',
+      'todayHeading': "Today's trip",
+      'todaySub': 'Update what is different for this pickup.',
+      'tripDate': 'Date',
+      'tripDateVal': 'Tue 8 Dec 2026',
+      'pickupTime': 'Pickup time',
+      'pickupTimeVal': '14:30',
+      'pickupAddr': 'Pickup address',
+      'pickupAddrVal': 'Eindhoven University, main entrance',
+      'destination': 'Destination',
+      'destinationVal': 'Eindhoven Centraal Station',
+      'todayNeedsHeading': "Today's updates",
+      'toggleTired': 'I am tired today',
+      'toggleExtraTime': 'I need extra time to board',
+      'toggleMoreHelp': 'I need more help than usual',
+      'toggleBalance': 'My balance is worse today',
+      'todayNote': 'Optional one-line note (max 140 characters)',
+      'todayNoteHint': 'e.g. Waiting near the main sliding doors',
+      'previewHeading': 'Driver card preview',
+      'sendToDriver': 'Send to driver',
+      'sending': 'Sending...',
+      'cardSentSnack': 'Card sent. Share the code with the driver.',
+      'sendFailed':
+          'Could not send the card. Check your internet connection and try again.',
+      'sharedNotice':
+          'Demo: the card is stored on a server in the EU for up to one day and can be read by anyone who has the code. Use fake data only.',
+      'driverHeading': 'Passenger pickup card',
+      'noCardTitle': 'No new passenger card',
+      'noCardBody':
+          'Enter the code the passenger shows you to load the pickup card.',
+      'enterCodeTitle': 'Passenger code',
+      'enterCodeHint': 'e.g. K7M2QX',
+      'loadCard': 'Load card',
+      'loadAnother': 'Load another card',
+      'checkAgain': 'Check again',
+      'codeInvalid': 'The code has 6 letters or digits.',
+      'codeNotFound': 'No card found for this code. Cards expire after one day.',
+      'networkError':
+          'Could not reach the server. Check your internet connection.',
+      'confirmFailed': 'Could not confirm. Please try again.',
+      'todayPriorityLabel': "TODAY'S NEEDS",
+      'noTodayUpdates': 'No extra changes reported today.',
+      'permanentNeedsLabel': 'Usual profile details',
+      'speaksLabel': 'Language',
+      'noteLabel': 'Note',
+      'gotIt': 'Got it',
+      'confirmedAtPrefix': 'Confirmed at',
+      'sentCardBanner': 'Card ready for pickup',
+      'statusHeading': 'Trip status',
+      'shareCodeTitle': 'Share this code with the driver',
+      'shareCodeHint': 'The driver opens the Driver tab and types this code.',
+      'statusSentTitle': 'Sent',
+      'statusSentBody': 'Your card was sent to the driver.',
+      'statusNotSentBody': 'No card sent yet.',
+      'statusSeenTitle': 'Driver saw it',
+      'statusSeenBody': 'Confirmed at',
+      'statusWaitingTitle': 'Waiting for driver',
+      'statusWaitingBody': 'The driver has not tapped Got it yet.',
+      'statusNotConfirmedTitle': 'Not confirmed yet',
+      'statusNotConfirmedBody':
+          'Pickup time is near and the driver has not confirmed yet. You may calmly contact Taxbus to check your pickup.',
+      'simulateNearBtn': 'Simulate: pickup time is near',
+      'simulateNearActive': 'Simulation active: pickup time is near (tap to reset)',
+      'statusPrivacyTitle': 'Privacy reminder',
+      'statusPrivacyBody':
+          'Shared with the driver who has your code, for up to one day.',
+      'drvSentence_help_none': 'Passenger can board without special help.',
+      'drvSentence_help_support': 'Offer a steady hand or arm when boarding.',
+      'drvSentence_help_physical': 'Provide physical help when boarding.',
+      'drvSentence_help_escort': 'Escort passenger from door to vehicle.',
+      'drvSentence_tired': 'Passenger is tired today.',
+      'drvSentence_extraTime': 'Passenger needs extra time to board.',
+      'drvSentence_moreHelp': 'Passenger needs more help than usual today.',
+      'drvSentence_balance': 'Passenger balance is worse today.',
+      'drvSentence_short_sentences': 'Use short, clear sentences.',
+      'drvSentence_low_vision': 'Passenger has low vision.',
+      'drvSentence_hard_of_hearing': 'Passenger is hard of hearing.',
+      'drvSentence_speech': 'Passenger has speech difficulty.',
+    },
+    AppLang.nl: {
+      'appTitle': 'RideCard',
+      'appSubtitle': 'Toegankelijk studentenvervoer',
+      'toggleLang': 'EN / NL',
+      'rolePassenger': 'Passagier',
+      'roleDriver': 'Chauffeur',
+      'tabProfile': 'Profiel',
+      'tabToday': 'Vandaag',
+      'tabStatus': 'Status',
+      'profileHeading': 'Passagiersprofiel',
+      'profileSub': 'Eenmalig instellen en voor elke rit gebruiken.',
+      'firstName': 'Voornaam',
+      'firstNameHint': 'Vul voornaam in',
+      'mobilityAid': 'Hulpmiddel',
+      'aid_none': 'Geen',
+      'aid_cane': 'Wandelstok',
+      'aid_walker': 'Rollator',
+      'aid_manual_wheelchair': 'Handbewogen rolstoel',
+      'aid_electric_wheelchair': 'Elektrische rolstoel',
+      'aid_scooter': 'Scootmobiel',
+      'boardingHelp': 'Hulpniveau bij instappen',
+      'help_none': 'Geen hulp',
+      'help_support': 'Hand / steun',
+      'help_physical': 'Fysieke hulp',
+      'help_escort': 'Begeleiding van deur tot voertuig',
+      'commNeed': 'Communicatiebehoefte',
+      'comm_none': 'Geen',
+      'comm_low_vision': 'Slechtziend',
+      'comm_hard_of_hearing': 'Slechthorend',
+      'comm_speech': 'Spraakproblemen',
+      'comm_short_sentences': 'Korte zinnen gewenst',
+      'prefLang': 'Voorkeurstaal',
+      'lang_nl': 'Nederlands',
+      'lang_en': 'Engels',
+      'shortNote': 'Korte notitie (max. 140 tekens)',
+      'shortNoteHint': 'Optionele notitie over uw hulp',
+      'privacyTitle': 'Privacy',
+      'privacyBody':
+          'We slaan alleen op welke hulp u nodig heeft, niet uw medische aandoening.',
+      'saveProfile': 'Profiel opslaan',
+      'profileSaved': 'Profiel opgeslagen voor deze sessie.',
+      'todayHeading': 'Rit van vandaag',
+      'todaySub': 'Geef aan wat er vandaag anders is bij het ophalen.',
+      'tripDate': 'Datum',
+      'tripDateVal': 'Di 8 dec 2026',
+      'pickupTime': 'Ophaaltijd',
+      'pickupTimeVal': '14:30',
+      'pickupAddr': 'Ophaaladres',
+      'pickupAddrVal': 'Eindhoven University, hoofdingang',
+      'destination': 'Bestemming',
+      'destinationVal': 'Station Eindhoven Centraal',
+      'todayNeedsHeading': 'Vandaag anders',
+      'toggleTired': 'Ik ben vandaag moe',
+      'toggleExtraTime': 'Ik heb extra tijd nodig bij instappen',
+      'toggleMoreHelp': 'Ik heb vandaag meer hulp nodig dan normaal',
+      'toggleBalance': 'Mijn balans is vandaag slechter',
+      'todayNote': 'Optionele notitie op één regel (max. 140 tekens)',
+      'todayNoteHint': 'Bijv. Ik wacht bij de schuifdeuren',
+      'previewHeading': 'Voorbeeld van de chauffeurkaart',
+      'sendToDriver': 'Stuur naar chauffeur',
+      'sending': 'Bezig met versturen...',
+      'cardSentSnack': 'Kaart verstuurd. Deel de code met de chauffeur.',
+      'sendFailed':
+          'Kon de kaart niet versturen. Controleer uw internetverbinding en probeer opnieuw.',
+      'sharedNotice':
+          'Demo: de kaart staat maximaal een dag op een server in de EU en kan door iedereen met de code worden gelezen. Gebruik alleen nepgegevens.',
+      'driverHeading': 'Passagierskaart ophalen',
+      'noCardTitle': 'Geen nieuwe passagierskaart',
+      'noCardBody':
+          'Vul de code in die de passagier u laat zien om de ophaalkaart te laden.',
+      'enterCodeTitle': 'Passagierscode',
+      'enterCodeHint': 'bijv. K7M2QX',
+      'loadCard': 'Kaart laden',
+      'loadAnother': 'Andere kaart laden',
+      'checkAgain': 'Opnieuw controleren',
+      'codeInvalid': 'De code bestaat uit 6 letters of cijfers.',
+      'codeNotFound':
+          'Geen kaart gevonden voor deze code. Kaarten verlopen na een dag.',
+      'networkError':
+          'Kon de server niet bereiken. Controleer uw internetverbinding.',
+      'confirmFailed': 'Bevestigen mislukt. Probeer het opnieuw.',
+      'todayPriorityLabel': 'VANDAAG BELANGRIJK',
+      'noTodayUpdates': 'Geen extra bijzonderheden gemeld voor vandaag.',
+      'permanentNeedsLabel': 'Vaste profielgegevens',
+      'speaksLabel': 'Taal',
+      'noteLabel': 'Notitie',
+      'gotIt': 'Begrepen',
+      'confirmedAtPrefix': 'Bevestigd om',
+      'sentCardBanner': 'Kaart klaar voor ophalen',
+      'statusHeading': 'Ritstatus',
+      'shareCodeTitle': 'Deel deze code met de chauffeur',
+      'shareCodeHint':
+          'De chauffeur opent het tabblad Chauffeur en typt deze code.',
+      'statusSentTitle': 'Verstuurd',
+      'statusSentBody': 'Uw kaart is naar de chauffeur gestuurd.',
+      'statusNotSentBody': 'Nog geen kaart verstuurd.',
+      'statusSeenTitle': 'Chauffeur heeft het gezien',
+      'statusSeenBody': 'Bevestigd om',
+      'statusWaitingTitle': 'Wachten op chauffeur',
+      'statusWaitingBody': 'De chauffeur heeft nog niet op Begrepen getikt.',
+      'statusNotConfirmedTitle': 'Nog niet bevestigd',
+      'statusNotConfirmedBody':
+          'De ophaaltijd is bijna en de chauffeur heeft nog niet bevestigd. Neem rustig contact op met Taxbus om uw ophalen na te vragen.',
+      'simulateNearBtn': 'Simuleer: ophaaltijd is bijna',
+      'simulateNearActive': 'Simulatie actief: ophaaltijd is bijna (tik om te resetten)',
+      'statusPrivacyTitle': 'Privacyherinnering',
+      'statusPrivacyBody':
+          'Gedeeld met de chauffeur die uw code heeft, maximaal een dag.',
+      'drvSentence_help_none': 'Passagier kan zonder speciale hulp instappen.',
+      'drvSentence_help_support': 'Bied een stevige hand of arm bij het instappen.',
+      'drvSentence_help_physical': 'Geef fysieke hulp bij het instappen.',
+      'drvSentence_help_escort': 'Begeleid de passagier van de deur naar het voertuig.',
+      'drvSentence_tired': 'Passagier is vandaag moe.',
+      'drvSentence_extraTime': 'Passagier heeft extra tijd nodig bij instappen.',
+      'drvSentence_moreHelp': 'Passagier heeft vandaag meer hulp nodig dan normaal.',
+      'drvSentence_balance': 'Passagier heeft vandaag minder balans.',
+      'drvSentence_short_sentences': 'Gebruik korte, duidelijke zinnen.',
+      'drvSentence_low_vision': 'Passagier is slechtziend.',
+      'drvSentence_hard_of_hearing': 'Passagier is slechthorend.',
+      'drvSentence_speech': 'Passagier heeft spraakproblemen.',
+    },
+  };
+
+  static String t(AppLang lang, String key) {
+    return _data[lang]?[key] ?? _data[AppLang.en]?[key] ?? key;
+  }
+}
+
+/// Brand colors following WCAG AA and specification.
+class AppColors {
+  static const Color navy = Color(0xFF0F2A6B);
+  static const Color accentBlue = Color(0xFF1F4BA5);
+  static const Color successGreen = Color(0xFF19703D);
+  static const Color successSoftBg = Color(0xFFE7F4EC);
+  static const Color amberText = Color(0xFFB7791F);
+  static const Color amberDarkLabel = Color(0xFF6E470B);
+  static const Color amberBg = Color(0xFFFFF3D6);
+  static const Color cardBg = Color(0xFFEEF3FB);
+  static const Color pageBg = Color(0xFFFFFFFF);
+  static const Color borderLight = Color(0xFFCAD6EC);
+  static const Color textDark = Color(0xFF111827);
+  static const Color textMuted = Color(0xFF374151);
+}
+
+/// The data that travels from passenger to driver. Never contains a diagnosis.
+/// The driver app treats everything it receives as untrusted: values are
+/// checked against known options and free text is length-limited.
+class CardData {
+  final String firstName;
+  final String mobilityAid;
+  final String boardingHelp;
+  final String communicationNeed;
+  final String preferredLanguage;
+  final String profileNote;
+  final bool tiredToday;
+  final bool extraTimeToBoard;
+  final bool moreHelpThanUsual;
+  final bool balanceWorseToday;
+  final String todayNote;
+
+  const CardData({
+    required this.firstName,
+    required this.mobilityAid,
+    required this.boardingHelp,
+    required this.communicationNeed,
+    required this.preferredLanguage,
+    required this.profileNote,
+    required this.tiredToday,
+    required this.extraTimeToBoard,
+    required this.moreHelpThanUsual,
+    required this.balanceWorseToday,
+    required this.todayNote,
+  });
+
+  static const List<String> _aids = [
+    'none',
+    'cane',
+    'walker',
+    'manual_wheelchair',
+    'electric_wheelchair',
+    'scooter',
+  ];
+  static const List<String> _helps = ['none', 'support', 'physical', 'escort'];
+  static const List<String> _comms = [
+    'none',
+    'low_vision',
+    'hard_of_hearing',
+    'speech',
+    'short_sentences',
+  ];
+  static const List<String> _langs = ['nl', 'en'];
+
+  static String _pick(dynamic v, List<String> allowed, String fallback) {
+    return (v is String && allowed.contains(v)) ? v : fallback;
+  }
+
+  static String _text(dynamic v, int maxLen) {
+    if (v is! String) return '';
+    final t = v.trim();
+    return t.length > maxLen ? t.substring(0, maxLen) : t;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'firstName': firstName,
+        'mobilityAid': mobilityAid,
+        'boardingHelp': boardingHelp,
+        'communicationNeed': communicationNeed,
+        'preferredLanguage': preferredLanguage,
+        'profileNote': profileNote,
+        'tiredToday': tiredToday,
+        'extraTimeToBoard': extraTimeToBoard,
+        'moreHelpThanUsual': moreHelpThanUsual,
+        'balanceWorseToday': balanceWorseToday,
+        'todayNote': todayNote,
+      };
+
+  factory CardData.fromJson(Map<String, dynamic> j) {
+    return CardData(
+      firstName: _text(j['firstName'], 40),
+      mobilityAid: _pick(j['mobilityAid'], _aids, 'none'),
+      boardingHelp: _pick(j['boardingHelp'], _helps, 'none'),
+      communicationNeed: _pick(j['communicationNeed'], _comms, 'none'),
+      preferredLanguage: _pick(j['preferredLanguage'], _langs, 'nl'),
+      profileNote: _text(j['profileNote'], 140),
+      tiredToday: j['tiredToday'] == true,
+      extraTimeToBoard: j['extraTimeToBoard'] == true,
+      moreHelpThanUsual: j['moreHelpThanUsual'] == true,
+      balanceWorseToday: j['balanceWorseToday'] == true,
+      todayNote: _text(j['todayNote'], 140),
+    );
+  }
+}
+
+/// Single ChangeNotifier holding all prototype state.
+class AppState extends ChangeNotifier {
+  AppLang lang = AppLang.en;
+  UserRole role = UserRole.passenger;
+  int passengerTab = 0; // 0: Profile, 1: Today, 2: Status
+
+  // Profile fields (pre-filled with Sara, manual wheelchair, physical help)
+  String firstName = 'Sara';
+  String mobilityAid = 'manual_wheelchair';
+  String boardingHelp = 'physical';
+  String communicationNeed = 'short_sentences';
+  String preferredLanguage = 'nl';
+  String profileNote = 'Foldable wheelchair fits in trunk.';
+
+  // Today's trip toggles (all OFF by default)
+  bool tiredToday = false;
+  bool extraTimeToBoard = false;
+  bool moreHelpThanUsual = false;
+  bool balanceWorseToday = false;
+  String todayNote = '';
+
+  // Passenger side: sending and waiting for confirmation
+  bool cardSent = false;
+  String? sentTimeLabel;
+  String? confirmedTimeLabel;
+  bool simulatePickupNear = false;
+  String? cardCode;
+  bool sending = false;
+  Timer? _pollTimer;
+
+  // Driver side: loading a card by code and confirming
+  CardData? receivedCard;
+  String? receivedCode;
+  String? driverConfirmedLabel;
+  bool loadingCard = false;
+  bool confirming = false;
+  String? driverErrorKey;
+
+  static const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  CardData get currentCard => CardData(
+        firstName: firstName,
+        mobilityAid: mobilityAid,
+        boardingHelp: boardingHelp,
+        communicationNeed: communicationNeed,
+        preferredLanguage: preferredLanguage,
+        profileNote: profileNote,
+        tiredToday: tiredToday,
+        extraTimeToBoard: extraTimeToBoard,
+        moreHelpThanUsual: moreHelpThanUsual,
+        balanceWorseToday: balanceWorseToday,
+        todayNote: todayNote.trim(),
+      );
+
+  String _generateCode() {
+    final rnd = Random.secure();
+    return List.generate(
+      6,
+      (_) => _codeAlphabet[rnd.nextInt(_codeAlphabet.length)],
+    ).join();
+  }
+
+  static String normalizeCode(String raw) => raw.trim().toUpperCase();
+
+  static bool isValidCode(String code) =>
+      RegExp(r'^[A-Z0-9]{6}$').hasMatch(code);
+
+  String _formatTime(DateTime d) {
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  String _formatNow() => _formatTime(DateTime.now());
+
+  String _formatIso(String iso) {
+    final d = DateTime.tryParse(iso)?.toLocal();
+    return d == null ? _formatNow() : _formatTime(d);
+  }
+
+  Map<String, dynamic>? _firstRow(dynamic res) {
+    if (res is List && res.isNotEmpty && res.first is Map) {
+      return Map<String, dynamic>.from(res.first as Map);
+    }
+    if (res is Map) {
+      return Map<String, dynamic>.from(res);
+    }
+    return null;
+  }
+
+  void toggleLanguage() {
+    lang = lang == AppLang.en ? AppLang.nl : AppLang.en;
+    notifyListeners();
+  }
+
+  void setRole(UserRole nextRole) {
+    if (role != nextRole) {
+      role = nextRole;
+      notifyListeners();
+    }
+  }
+
+  void setPassengerTab(int index) {
+    if (passengerTab != index) {
+      passengerTab = index;
+      notifyListeners();
+    }
+  }
+
+  void saveProfile({
+    required String name,
+    required String aid,
+    required String help,
+    required String comm,
+    required String prefLang,
+    required String note,
+  }) {
+    firstName = name.trim().isEmpty ? 'Sara' : name.trim();
+    mobilityAid = aid;
+    boardingHelp = help;
+    communicationNeed = comm;
+    preferredLanguage = prefLang;
+    profileNote = note.trim();
+    notifyListeners();
+  }
+
+  void setTiredToday(bool v) {
+    tiredToday = v;
+    notifyListeners();
+  }
+
+  void setExtraTimeToBoard(bool v) {
+    extraTimeToBoard = v;
+    notifyListeners();
+  }
+
+  void setMoreHelpThanUsual(bool v) {
+    moreHelpThanUsual = v;
+    notifyListeners();
+  }
+
+  void setBalanceWorseToday(bool v) {
+    balanceWorseToday = v;
+    notifyListeners();
+  }
+
+  void setTodayNote(String v) {
+    todayNote = v;
+    notifyListeners();
+  }
+
+  /// Passenger: store the card on the server under a new random code.
+  /// Sending a new card resets any previous driver confirmation.
+  Future<bool> sendCardToDriver() async {
+    if (sending) return false;
+    sending = true;
+    notifyListeners();
+    final code = _generateCode();
+    try {
+      await Supabase.instance.client.rpc(
+        'send_card',
+        params: {'p_code': code, 'p_card': currentCard.toJson()},
+      );
+      cardCode = code;
+      cardSent = true;
+      sentTimeLabel = _formatNow();
+      confirmedTimeLabel = null;
+      simulatePickupNear = false;
+      _startPolling();
+      sending = false;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      sending = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pollConfirmation(),
+    );
+  }
+
+  /// Passenger: ask the server whether the driver has tapped "Got it".
+  Future<void> _pollConfirmation() async {
+    final code = cardCode;
+    if (code == null || !cardSent || confirmedTimeLabel != null) {
+      _pollTimer?.cancel();
+      return;
+    }
+    try {
+      final dynamic res = await Supabase.instance.client.rpc(
+        'get_card',
+        params: {'p_code': code},
+      );
+      final row = _firstRow(res);
+      final confirmed = row?['confirmed_at'];
+      if (confirmed is String && code == cardCode) {
+        confirmedTimeLabel = _formatIso(confirmed);
+        _pollTimer?.cancel();
+        notifyListeners();
+      }
+    } catch (_) {
+      // Ignore short network problems; the next poll tries again.
+    }
+  }
+
+  /// Driver: load the passenger's card using the code.
+  Future<void> loadCardByCode(String raw) async {
+    final code = normalizeCode(raw);
+    driverErrorKey = null;
+    if (!isValidCode(code)) {
+      driverErrorKey = 'codeInvalid';
+      notifyListeners();
+      return;
+    }
+    loadingCard = true;
+    notifyListeners();
+    try {
+      final dynamic res = await Supabase.instance.client.rpc(
+        'get_card',
+        params: {'p_code': code},
+      );
+      final row = _firstRow(res);
+      final cardJson = row?['card'];
+      if (row == null || cardJson is! Map) {
+        driverErrorKey = 'codeNotFound';
+      } else {
+        receivedCard = CardData.fromJson(Map<String, dynamic>.from(cardJson));
+        receivedCode = code;
+        final c = row['confirmed_at'];
+        driverConfirmedLabel = c is String ? _formatIso(c) : null;
+      }
+    } catch (_) {
+      driverErrorKey = 'networkError';
+    }
+    loadingCard = false;
+    notifyListeners();
+  }
+
+  /// Driver: tap "Got it". The server stores the time, the passenger sees it.
+  Future<void> confirmAsDriver() async {
+    final code = receivedCode;
+    if (code == null || confirming || driverConfirmedLabel != null) return;
+    confirming = true;
+    driverErrorKey = null;
+    notifyListeners();
+    try {
+      final dynamic res = await Supabase.instance.client.rpc(
+        'confirm_card',
+        params: {'p_code': code},
+      );
+      driverConfirmedLabel = res is String ? _formatIso(res) : _formatNow();
+    } catch (_) {
+      driverErrorKey = 'confirmFailed';
+    }
+    confirming = false;
+    notifyListeners();
+  }
+
+  void clearReceivedCard() {
+    receivedCard = null;
+    receivedCode = null;
+    driverConfirmedLabel = null;
+    driverErrorKey = null;
+    notifyListeners();
+  }
+
+  void toggleSimulatePickupNear() {
+    simulatePickupNear = !simulatePickupNear;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+}
+
+class RideCardApp extends StatefulWidget {
+  const RideCardApp({super.key});
+
+  @override
+  State<RideCardApp> createState() => _RideCardAppState();
+}
+
+class _RideCardAppState extends State<RideCardApp> {
+  final AppState _state = AppState();
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.navy,
+        primary: AppColors.navy,
+        secondary: AppColors.accentBlue,
+        surface: AppColors.pageBg,
+      ),
+      scaffoldBackgroundColor: AppColors.pageBg,
+      cardTheme: CardThemeData(
+        color: AppColors.cardBg,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.borderLight),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.pageBg,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.borderLight),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.borderLight),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.accentBlue, width: 2),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppColors.navy,
+        indicatorColor: AppColors.accentBlue,
+        height: 72,
+        labelTextStyle: WidgetStateProperty.all(
+          const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.all(
+          const IconThemeData(color: Colors.white, size: 24),
+        ),
+      ),
+    );
+
+    return MaterialApp(
+      title: 'RideCard',
+      debugShowCheckedModeBanner: false,
+      theme: baseTheme,
+      home: ListenableBuilder(
+        listenable: _state,
+        builder: (context, _) {
+          final isPassenger = _state.role == UserRole.passenger;
+          return Scaffold(
+            backgroundColor: AppColors.pageBg,
+            body: Column(
+              children: [
+                _HeaderBar(state: _state),
+                Expanded(
+                  child: isPassenger
+                      ? _buildPassengerScreen(_state.passengerTab)
+                      : _DriverScreen(state: _state),
+                ),
+              ],
+            ),
+            bottomNavigationBar: isPassenger
+                ? NavigationBar(
+                    selectedIndex: _state.passengerTab,
+                    onDestinationSelected: _state.setPassengerTab,
+                    destinations: [
+                      NavigationDestination(
+                        icon: const Icon(Icons.person_outline),
+                        selectedIcon: const Icon(Icons.person),
+                        label: Strings.t(_state.lang, 'tabProfile'),
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.today_outlined),
+                        selectedIcon: const Icon(Icons.today),
+                        label: Strings.t(_state.lang, 'tabToday'),
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.check_circle_outline),
+                        selectedIcon: const Icon(Icons.check_circle),
+                        label: Strings.t(_state.lang, 'tabStatus'),
+                      ),
+                    ],
+                  )
+                : null,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPassengerScreen(int index) {
+    switch (index) {
+      case 0:
+        return _ProfileScreen(state: _state);
+      case 1:
+        return _TodayScreen(state: _state);
+      case 2:
+      default:
+        return _StatusScreen(state: _state);
+    }
+  }
+}
+
+/// Top header with RideCard title, subtitle, EN/NL toggle, and Passenger | Driver switch.
+class _HeaderBar extends StatelessWidget {
+  final AppState state;
+
+  const _HeaderBar({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = state.lang;
+    return Container(
+      color: AppColors.navy,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Strings.t(lang, 'appTitle'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        Strings.t(lang, 'appSubtitle'),
+                        style: const TextStyle(
+                          color: Color(0xFFDDE6FA),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  label:
+                      'Language switcher. Current language: ${lang == AppLang.en ? "English" : "Dutch"}. Tap to toggle.',
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: state.toggleLanguage,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white70),
+                        backgroundColor: AppColors.accentBlue,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.language, size: 18),
+                      label: Text(
+                        lang == AppLang.en ? 'EN / nl' : 'en / NL',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Semantics(
+              label: 'Role selector: Passenger or Driver',
+              child: SegmentedButton<UserRole>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  minimumSize: WidgetStateProperty.all(const Size(48, 48)),
+                  backgroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return Colors.white;
+                    }
+                    return AppColors.accentBlue.withValues(alpha: 0.45);
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppColors.navy;
+                    }
+                    return Colors.white;
+                  }),
+                  side: WidgetStateProperty.all(
+                    const BorderSide(color: Colors.white54),
+                  ),
+                  textStyle: WidgetStateProperty.all(
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                segments: [
+                  ButtonSegment<UserRole>(
+                    value: UserRole.passenger,
+                    icon: const Icon(Icons.accessible_forward),
+                    label: Text(Strings.t(lang, 'rolePassenger')),
+                  ),
+                  ButtonSegment<UserRole>(
+                    value: UserRole.driver,
+                    icon: const Icon(Icons.directions_bus),
+                    label: Text(Strings.t(lang, 'roleDriver')),
+                  ),
+                ],
+                selected: {state.role},
+                onSelectionChanged: (selection) {
+                  state.setRole(selection.first);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Screen 1: Passenger Profile.
+class _ProfileScreen extends StatefulWidget {
+  final AppState state;
+
+  const _ProfileScreen({required this.state});
+
+  @override
+  State<_ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<_ProfileScreen> {
+  late TextEditingController _nameController;
+  late TextEditingController _noteController;
+  late String _aid;
+  late String _help;
+  late String _comm;
+  late String _prefLang;
+
+  static const _aidOptions = [
+    ('none', Icons.directions_walk, 'aid_none'),
+    ('cane', Icons.straighten, 'aid_cane'),
+    ('walker', Icons.elderly, 'aid_walker'),
+    ('manual_wheelchair', Icons.accessible, 'aid_manual_wheelchair'),
+    ('electric_wheelchair', Icons.electric_rickshaw, 'aid_electric_wheelchair'),
+    ('scooter', Icons.moped, 'aid_scooter'),
+  ];
+
+  static const _helpOptions = [
+    ('none', Icons.check_circle_outline, 'help_none'),
+    ('support', Icons.pan_tool_alt, 'help_support'),
+    ('physical', Icons.volunteer_activism, 'help_physical'),
+    ('escort', Icons.door_front_door, 'help_escort'),
+  ];
+
+  static const _commOptions = [
+    ('none', Icons.chat_bubble_outline, 'comm_none'),
+    ('low_vision', Icons.visibility, 'comm_low_vision'),
+    ('hard_of_hearing', Icons.hearing, 'comm_hard_of_hearing'),
+    ('speech', Icons.record_voice_over, 'comm_speech'),
+    ('short_sentences', Icons.short_text, 'comm_short_sentences'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromState();
+  }
+
+  void _syncFromState() {
+    _nameController = TextEditingController(text: widget.state.firstName);
+    _noteController = TextEditingController(text: widget.state.profileNote);
+    _aid = widget.state.mobilityAid;
+    _help = widget.state.boardingHelp;
+    _comm = widget.state.communicationNeed;
+    _prefLang = widget.state.preferredLanguage;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  void _onSave() {
+    widget.state.saveProfile(
+      name: _nameController.text,
+      aid: _aid,
+      help: _help,
+      comm: _comm,
+      prefLang: _prefLang,
+      note: _noteController.text,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.successGreen,
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                Strings.t(widget.state.lang, 'profileSaved'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.lang;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          Strings.t(lang, 'profileHeading'),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          Strings.t(lang, 'profileSub'),
+          style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 14),
+        // Privacy card (never stores medical diagnosis)
+        Semantics(
+          label:
+              '${Strings.t(lang, "privacyTitle")}: ${Strings.t(lang, "privacyBody")}',
+          child: Card(
+            color: AppColors.cardBg,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.shield_outlined,
+                    color: AppColors.accentBlue,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          Strings.t(lang, 'privacyTitle'),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          Strings.t(lang, 'privacyBody'),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel(icon: Icons.badge_outlined, label: Strings.t(lang, 'firstName')),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _nameController,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            hintText: Strings.t(lang, 'firstNameHint'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.accessible_outlined,
+          label: Strings.t(lang, 'mobilityAid'),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _aidOptions.map((item) {
+            final selected = _aid == item.$1;
+            final text = Strings.t(lang, item.$3);
+            return Semantics(
+              selected: selected,
+              label: '${Strings.t(lang, "mobilityAid")}: $text',
+              child: SizedBox(
+                height: 48,
+                child: ChoiceChip(
+                  selected: selected,
+                  selectedColor: AppColors.accentBlue,
+                  backgroundColor: AppColors.cardBg,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.white : AppColors.textDark,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                  avatar: Icon(
+                    item.$2,
+                    size: 18,
+                    color: selected ? Colors.white : AppColors.navy,
+                  ),
+                  label: Text(text),
+                  onSelected: (_) => setState(() => _aid = item.$1),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.handshake_outlined,
+          label: Strings.t(lang, 'boardingHelp'),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: _helpOptions.map((item) {
+              final text = Strings.t(lang, item.$3);
+              return RadioListTile<String>(
+                value: item.$1,
+                groupValue: _help,
+                activeColor: AppColors.accentBlue,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                title: Row(
+                  children: [
+                    Icon(item.$2, size: 20, color: AppColors.navy),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                onChanged: (val) {
+                  if (val != null) setState(() => _help = val);
+                },
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.forum_outlined,
+          label: Strings.t(lang, 'commNeed'),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _commOptions.map((item) {
+            final selected = _comm == item.$1;
+            final text = Strings.t(lang, item.$3);
+            return Semantics(
+              selected: selected,
+              label: '${Strings.t(lang, "commNeed")}: $text',
+              child: SizedBox(
+                height: 48,
+                child: ChoiceChip(
+                  selected: selected,
+                  selectedColor: AppColors.accentBlue,
+                  backgroundColor: AppColors.cardBg,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.white : AppColors.textDark,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                  avatar: Icon(
+                    item.$2,
+                    size: 18,
+                    color: selected ? Colors.white : AppColors.navy,
+                  ),
+                  label: Text(text),
+                  onSelected: (_) => setState(() => _comm = item.$1),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.translate,
+          label: Strings.t(lang, 'prefLang'),
+        ),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(
+          style: ButtonStyle(
+            minimumSize: WidgetStateProperty.all(const Size(48, 48)),
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return AppColors.accentBlue;
+              }
+              return AppColors.cardBg;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return Colors.white;
+              }
+              return AppColors.textDark;
+            }),
+          ),
+          segments: [
+            ButtonSegment<String>(
+              value: 'nl',
+              icon: const Icon(Icons.flag_outlined),
+              label: Text(Strings.t(lang, 'lang_nl')),
+            ),
+            ButtonSegment<String>(
+              value: 'en',
+              icon: const Icon(Icons.flag_outlined),
+              label: Text(Strings.t(lang, 'lang_en')),
+            ),
+          ],
+          selected: {_prefLang},
+          onSelectionChanged: (s) => setState(() => _prefLang = s.first),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.edit_note,
+          label: Strings.t(lang, 'shortNote'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _noteController,
+          maxLength: 140,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText: Strings.t(lang, 'shortNoteHint'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 54,
+          child: ElevatedButton.icon(
+            onPressed: _onSave,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accentBlue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.save_outlined),
+            label: Text(
+              Strings.t(lang, 'saveProfile'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+/// Screen 2: Today's trip.
+class _TodayScreen extends StatefulWidget {
+  final AppState state;
+
+  const _TodayScreen({required this.state});
+
+  @override
+  State<_TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<_TodayScreen> {
+  late TextEditingController _todayNoteController;
+
+  @override
+  void initState() {
+    super.initState();
+    _todayNoteController = TextEditingController(text: widget.state.todayNote);
+  }
+
+  @override
+  void dispose() {
+    _todayNoteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onSend() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final lang = widget.state.lang;
+    final ok = await widget.state.sendCardToDriver();
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor:
+            ok ? AppColors.successGreen : AppColors.amberDarkLabel,
+        content: Row(
+          children: [
+            Icon(ok ? Icons.send : Icons.error_outline, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                Strings.t(lang, ok ? 'cardSentSnack' : 'sendFailed'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok) {
+      widget.state.setPassengerTab(2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.lang;
+    final st = widget.state;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          Strings.t(lang, 'todayHeading'),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          Strings.t(lang, 'todaySub'),
+          style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 14),
+        // Pre-filled mock trip card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                _TripRow(
+                  icon: Icons.calendar_today,
+                  label: Strings.t(lang, 'tripDate'),
+                  value: Strings.t(lang, 'tripDateVal'),
+                ),
+                const Divider(height: 16),
+                _TripRow(
+                  icon: Icons.schedule,
+                  label: Strings.t(lang, 'pickupTime'),
+                  value: Strings.t(lang, 'pickupTimeVal'),
+                  emphasize: true,
+                ),
+                const Divider(height: 16),
+                _TripRow(
+                  icon: Icons.location_on_outlined,
+                  label: Strings.t(lang, 'pickupAddr'),
+                  value: Strings.t(lang, 'pickupAddrVal'),
+                ),
+                const Divider(height: 16),
+                _TripRow(
+                  icon: Icons.flag_outlined,
+                  label: Strings.t(lang, 'destination'),
+                  value: Strings.t(lang, 'destinationVal'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.tune,
+          label: Strings.t(lang, 'todayNeedsHeading'),
+        ),
+        const SizedBox(height: 8),
+        _TodayToggleTile(
+          icon: Icons.battery_2_bar,
+          label: Strings.t(lang, 'toggleTired'),
+          value: st.tiredToday,
+          onChanged: st.setTiredToday,
+        ),
+        const SizedBox(height: 8),
+        _TodayToggleTile(
+          icon: Icons.hourglass_bottom,
+          label: Strings.t(lang, 'toggleExtraTime'),
+          value: st.extraTimeToBoard,
+          onChanged: st.setExtraTimeToBoard,
+        ),
+        const SizedBox(height: 8),
+        _TodayToggleTile(
+          icon: Icons.support_agent,
+          label: Strings.t(lang, 'toggleMoreHelp'),
+          value: st.moreHelpThanUsual,
+          onChanged: st.setMoreHelpThanUsual,
+        ),
+        const SizedBox(height: 8),
+        _TodayToggleTile(
+          icon: Icons.accessibility_new,
+          label: Strings.t(lang, 'toggleBalance'),
+          value: st.balanceWorseToday,
+          onChanged: st.setBalanceWorseToday,
+        ),
+        const SizedBox(height: 16),
+        _SectionLabel(
+          icon: Icons.edit_note,
+          label: Strings.t(lang, 'todayNote'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _todayNoteController,
+          maxLength: 140,
+          maxLines: 1,
+          onChanged: st.setTodayNote,
+          decoration: InputDecoration(
+            hintText: Strings.t(lang, 'todayNoteHint'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _SectionLabel(
+          icon: Icons.visibility_outlined,
+          label: Strings.t(lang, 'previewHeading'),
+        ),
+        const SizedBox(height: 8),
+        _DriverCardWidget(data: st.currentCard, lang: lang, isPreview: true),
+        const SizedBox(height: 14),
+        // Honest notice: the card now leaves the device.
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.amberBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.amberText),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.info_outline,
+                size: 20,
+                color: AppColors.amberDarkLabel,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  Strings.t(lang, 'sharedNotice'),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 56,
+          child: ElevatedButton.icon(
+            onPressed: st.sending ? null : _onSend,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accentBlue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: st.sending
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.send),
+            label: Text(
+              Strings.t(lang, st.sending ? 'sending' : 'sendToDriver'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+class _TripRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool emphasize;
+
+  const _TripRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.emphasize = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: AppColors.navy, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: emphasize ? 18 : 15,
+                  fontWeight: emphasize ? FontWeight.w800 : FontWeight.w600,
+                  color: emphasize ? AppColors.navy : AppColors.textDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TodayToggleTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _TodayToggleTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      toggled: value,
+      label: label,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        decoration: BoxDecoration(
+          color: value ? AppColors.amberBg : AppColors.cardBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: value ? AppColors.amberText : AppColors.borderLight,
+            width: value ? 2 : 1,
+          ),
+        ),
+        child: SwitchListTile(
+          value: value,
+          activeTrackColor: AppColors.amberText,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          title: Row(
+            children: [
+              Icon(
+                icon,
+                size: 22,
+                color: value ? AppColors.amberDarkLabel : AppColors.navy,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: value ? FontWeight.w700 : FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// Screen 3: Driver view. The driver types the passenger's code to load the card.
+class _DriverScreen extends StatefulWidget {
+  final AppState state;
+
+  const _DriverScreen({required this.state});
+
+  @override
+  State<_DriverScreen> createState() => _DriverScreenState();
+}
+
+class _DriverScreenState extends State<_DriverScreen> {
+  late final TextEditingController _codeController;
+
+  @override
+  void initState() {
+    super.initState();
+    // Convenience for single-device demos: prefill the last code sent here.
+    _codeController = TextEditingController(text: widget.state.cardCode ?? '');
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Widget _errorBox(AppLang lang, String key) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.amberBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.amberText, width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.error_outline,
+            size: 22,
+            color: AppColors.amberDarkLabel,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              Strings.t(lang, key),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final lang = state.lang;
+    final card = state.receivedCard;
+
+    if (card == null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.inbox_outlined,
+                    size: 44,
+                    color: AppColors.navy,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    Strings.t(lang, 'noCardTitle'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    Strings.t(lang, 'noCardBody'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          _SectionLabel(
+            icon: Icons.pin_outlined,
+            label: Strings.t(lang, 'enterCodeTitle'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _codeController,
+            textCapitalization: TextCapitalization.characters,
+            textAlign: TextAlign.center,
+            maxLength: 6,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+            ],
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 6,
+            ),
+            decoration: InputDecoration(
+              hintText: Strings.t(lang, 'enterCodeHint'),
+              counterText: '',
+            ),
+            onSubmitted: (v) => state.loadCardByCode(v),
+          ),
+          const SizedBox(height: 12),
+          if (state.driverErrorKey != null) ...[
+            _errorBox(lang, state.driverErrorKey!),
+            const SizedBox(height: 12),
+          ],
+          SizedBox(
+            height: 56,
+            child: ElevatedButton.icon(
+              onPressed: state.loadingCard
+                  ? null
+                  : () => state.loadCardByCode(_codeController.text),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentBlue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: state.loadingCard
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.download),
+              label: Text(
+                Strings.t(lang, 'loadCard'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      );
+    }
+
+    final isConfirmed = state.driverConfirmedLabel != null;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.assignment_ind, color: AppColors.navy, size: 24),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                Strings.t(lang, 'driverHeading'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _DriverCardWidget(data: card, lang: lang, isPreview: false),
+        const SizedBox(height: 18),
+        if (state.driverErrorKey != null) ...[
+          _errorBox(lang, state.driverErrorKey!),
+          const SizedBox(height: 12),
+        ],
+        Semantics(
+          button: true,
+          label: isConfirmed
+              ? '${Strings.t(lang, "confirmedAtPrefix")} ${state.driverConfirmedLabel}'
+              : Strings.t(lang, 'gotIt'),
+          child: SizedBox(
+            height: 60,
+            child: ElevatedButton.icon(
+              onPressed:
+                  (isConfirmed || state.confirming) ? null : state.confirmAsDriver,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.successGreen,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColors.successSoftBg,
+                disabledForegroundColor: AppColors.successGreen,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: isConfirmed
+                      ? const BorderSide(color: AppColors.successGreen, width: 2)
+                      : BorderSide.none,
+                ),
+              ),
+              icon: Icon(
+                isConfirmed ? Icons.check_circle : Icons.thumb_up_alt_outlined,
+                size: 24,
+              ),
+              label: Text(
+                isConfirmed
+                    ? '${Strings.t(lang, "confirmedAtPrefix")} ${state.driverConfirmedLabel}'
+                    : Strings.t(lang, 'gotIt'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: state.loadingCard
+                      ? null
+                      : () => state.loadCardByCode(state.receivedCode ?? ''),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.navy,
+                    side: const BorderSide(
+                      color: AppColors.accentBlue,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    Strings.t(lang, 'checkAgain'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    _codeController.clear();
+                    state.clearReceivedCard();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.navy,
+                    side: const BorderSide(
+                      color: AppColors.accentBlue,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.pin_outlined),
+                  label: Text(
+                    Strings.t(lang, 'loadAnother'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+/// Shared card layout for Driver view and Today's live preview.
+class _DriverCardWidget extends StatelessWidget {
+  final CardData data;
+  final AppLang lang;
+  final bool isPreview;
+
+  const _DriverCardWidget({
+    required this.data,
+    required this.lang,
+    required this.isPreview,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final todayItems = <(IconData, String)>[
+      if (data.tiredToday)
+        (Icons.battery_2_bar, Strings.t(lang, 'drvSentence_tired')),
+      if (data.extraTimeToBoard)
+        (Icons.hourglass_bottom, Strings.t(lang, 'drvSentence_extraTime')),
+      if (data.moreHelpThanUsual)
+        (Icons.support_agent, Strings.t(lang, 'drvSentence_moreHelp')),
+      if (data.balanceWorseToday)
+        (Icons.accessibility_new, Strings.t(lang, 'drvSentence_balance')),
+    ];
+
+    final commSentence = switch (data.communicationNeed) {
+      'short_sentences' => Strings.t(lang, 'drvSentence_short_sentences'),
+      'low_vision' => Strings.t(lang, 'drvSentence_low_vision'),
+      'hard_of_hearing' => Strings.t(lang, 'drvSentence_hard_of_hearing'),
+      'speech' => Strings.t(lang, 'drvSentence_speech'),
+      _ => null,
+    };
+
+    final helpLabel = Strings.t(lang, 'help_${data.boardingHelp}');
+    final helpSentence =
+        Strings.t(lang, 'drvSentence_help_${data.boardingHelp}');
+    final hasPhysicalOrEscort =
+        data.boardingHelp == 'physical' || data.boardingHelp == 'escort';
+    final helpBadgeBg =
+        hasPhysicalOrEscort ? AppColors.successSoftBg : AppColors.cardBg;
+    final helpBadgeFg =
+        hasPhysicalOrEscort ? AppColors.successGreen : AppColors.navy;
+    final displayName = data.firstName.isEmpty
+        ? Strings.t(lang, 'rolePassenger')
+        : data.firstName;
+
+    return Card(
+      color: AppColors.pageBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: isPreview ? AppColors.borderLight : AppColors.navy,
+          width: isPreview ? 1.5 : 2,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Top: Passenger first name + Pickup time
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Icon(Icons.person, size: 28, color: AppColors.navy),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.accentBlue),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.schedule, size: 18, color: AppColors.navy),
+                      const SizedBox(width: 6),
+                      Text(
+                        Strings.t(lang, 'pickupTimeVal'),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // Large coloured label for help level (icon + label + short sentence)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: helpBadgeBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: helpBadgeFg, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.handshake, color: helpBadgeFg, size: 24),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          helpLabel,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: helpBadgeFg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    helpSentence,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            // Today's needs shown more prominently than permanent needs
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.amberBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.amberText, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.priority_high,
+                        size: 20,
+                        color: AppColors.amberDarkLabel,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        Strings.t(lang, 'todayPriorityLabel'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: AppColors.amberDarkLabel,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (todayItems.isEmpty)
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 20,
+                          color: AppColors.amberDarkLabel,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            Strings.t(lang, 'noTodayUpdates'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    ...todayItems.map(
+                      (row) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              row.$1,
+                              size: 22,
+                              color: AppColors.amberDarkLabel,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                row.$2,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (data.todayNote.trim().isNotEmpty) ...[
+                    const Divider(color: AppColors.amberText, height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.message_outlined,
+                          size: 20,
+                          color: AppColors.amberDarkLabel,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            data.todayNote.trim(),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            // Permanent profile details (less prominent than Today's needs)
+            Text(
+              Strings.t(lang, 'permanentNeedsLabel'),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _MetaLine(
+              icon: Icons.accessible,
+              text:
+                  '${Strings.t(lang, "mobilityAid")}: ${Strings.t(lang, "aid_${data.mobilityAid}")}',
+            ),
+            const SizedBox(height: 6),
+            _MetaLine(
+              icon: Icons.language,
+              text:
+                  '${Strings.t(lang, "speaksLabel")}: ${Strings.t(lang, "lang_${data.preferredLanguage}")}',
+            ),
+            if (commSentence != null) ...[
+              const SizedBox(height: 6),
+              _MetaLine(icon: Icons.record_voice_over, text: commSentence),
+            ],
+            if (data.profileNote.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              _MetaLine(
+                icon: Icons.info_outline,
+                text: '${Strings.t(lang, "noteLabel")}: ${data.profileNote.trim()}',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _MetaLine({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: AppColors.textMuted),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Screen 4: Passenger Status.
+class _StatusScreen extends StatelessWidget {
+  final AppState state;
+
+  const _StatusScreen({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = state.lang;
+    final isSent = state.cardSent;
+    final isConfirmed = state.confirmedTimeLabel != null;
+    final showNotConfirmedNear = isSent && !isConfirmed && state.simulatePickupNear;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          Strings.t(lang, 'statusHeading'),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Code to share with the driver
+        if (isSent && state.cardCode != null) ...[
+          Semantics(
+            label:
+                '${Strings.t(lang, "shareCodeTitle")}: ${state.cardCode!.split("").join(" ")}',
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.cardBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.accentBlue, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.pin_outlined,
+                        size: 24,
+                        color: AppColors.navy,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          Strings.t(lang, 'shareCodeTitle'),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    state.cardCode!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 8,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    Strings.t(lang, 'shareCodeHint'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        // "Sent" card
+        _StatusCard(
+          icon: isSent ? Icons.send : Icons.schedule_send,
+          title: Strings.t(lang, 'statusSentTitle'),
+          body: isSent
+              ? '${Strings.t(lang, "statusSentBody")} (${state.sentTimeLabel ?? ""})'
+              : Strings.t(lang, 'statusNotSentBody'),
+          bgColor: isSent ? AppColors.successSoftBg : AppColors.cardBg,
+          borderColor: isSent ? AppColors.successGreen : AppColors.borderLight,
+          accentColor: isSent ? AppColors.successGreen : AppColors.navy,
+        ),
+        const SizedBox(height: 12),
+        // "Driver saw it" OR "Not confirmed yet" (when pickup is near) OR waiting
+        if (isConfirmed)
+          _StatusCard(
+            icon: Icons.check_circle,
+            title: Strings.t(lang, 'statusSeenTitle'),
+            body:
+                '${Strings.t(lang, "statusSeenBody")} ${state.confirmedTimeLabel}',
+            bgColor: AppColors.successSoftBg,
+            borderColor: AppColors.successGreen,
+            accentColor: AppColors.successGreen,
+          )
+        else if (showNotConfirmedNear)
+          _StatusCard(
+            icon: Icons.warning_amber_rounded,
+            title: Strings.t(lang, 'statusNotConfirmedTitle'),
+            body: Strings.t(lang, 'statusNotConfirmedBody'),
+            bgColor: AppColors.amberBg,
+            borderColor: AppColors.amberText,
+            accentColor: AppColors.amberDarkLabel,
+          )
+        else
+          _StatusCard(
+            icon: Icons.hourglass_empty,
+            title: Strings.t(lang, 'statusWaitingTitle'),
+            body: Strings.t(lang, 'statusWaitingBody'),
+            bgColor: AppColors.cardBg,
+            borderColor: AppColors.borderLight,
+            accentColor: AppColors.navy,
+          ),
+        const SizedBox(height: 16),
+        // Demo button: Simulate pickup time is near
+        Semantics(
+          button: true,
+          label: Strings.t(lang, 'simulateNearBtn'),
+          child: SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: state.toggleSimulatePickupNear,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: state.simulatePickupNear
+                    ? AppColors.amberDarkLabel
+                    : AppColors.navy,
+                backgroundColor: state.simulatePickupNear
+                    ? AppColors.amberBg
+                    : AppColors.pageBg,
+                side: BorderSide(
+                  color: state.simulatePickupNear
+                      ? AppColors.amberText
+                      : AppColors.accentBlue,
+                  width: 1.5,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.alarm),
+              label: Text(
+                state.simulatePickupNear
+                    ? Strings.t(lang, 'simulateNearActive')
+                    : Strings.t(lang, 'simulateNearBtn'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        // Privacy reminder
+        Card(
+          color: AppColors.cardBg,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.lock_outline,
+                  color: AppColors.accentBlue,
+                  size: 24,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Strings.t(lang, 'statusPrivacyTitle'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        Strings.t(lang, 'statusPrivacyBody'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String body;
+  final Color bgColor;
+  final Color borderColor;
+  final Color accentColor;
+
+  const _StatusCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.bgColor,
+    required this.borderColor,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 30, color: accentColor),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: accentColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  body,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _SectionLabel({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: AppColors.navy),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textDark,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
